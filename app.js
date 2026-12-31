@@ -27,7 +27,7 @@ const EXTRAS = [
   ['steigerung', 'Steigerung', 'Schlägt mehr vor, wenn es zweimal leicht war', false],
   ['streifen', 'Tigerstreifen', 'Ein Streifen für jeden Trainingstag im Monat', false],
 ];
-const blank = () => ({ v: 1, ex: {}, base: Array.from({ length: 8 }, () => []), weeks: {}, log: {}, vals: {}, notes: [], archive: [], set: Object.fromEntries(EXTRAS.map(e => [e[0], e[3]])), abFlip: 0, session: null, tri: null, spruch: null, sick: {}, ill: '' });
+const blank = () => ({ v: 1, ex: {}, base: Array.from({ length: 8 }, () => []), weeks: {}, log: {}, vals: {}, notes: [], archive: [], set: Object.fromEntries(EXTRAS.map(e => [e[0], e[3]])), abFlip: 0, session: null, tri: null, spruch: null, sick: {}, ill: '', events: [] });
 let S = blank(), saveOk = true;
 const valid = o => o && o.v === 1 && o.ex && Array.isArray(o.base) && o.base.length === 8;
 const fill = o => ({ ...blank(), ...o, set: { ...blank().set, ...o.set } });
@@ -107,10 +107,10 @@ const altEmpty = '<div class="note"><b>Platz für das Alternativprogramm</b><p>F
 const isT0 = d => d === wday(new Date());
 function today() {
   const n = new Date(), w = wk(0), d = pick ?? wday(n), l = items(w, d), dn = doneIn(w), open = l.filter(e => !dn.has(e.id)), min = Math.round(open.reduce((s, e) => s + estimate(e), 0) / 60);
-  const ill = isT0(d) && !!S.ill, ses = S.session, first = open[0] || l[0], isT = d === wday(n);
+  const ill = isT0(d) && !!S.ill, ev = isT0(d) && !ill ? evOn(iso(n)) : null, evDone = ev?.phase === 'event' && S.log[iso(n)]?.done?.some(x => x.id === 'event:' + ev.e.id), ses = S.session, first = open[0] || l[0], isT = d === wday(n);
   return `<div class="hero"><div class="wrap"><div class="txt"><h1>${DAYS[d]}${isT ? '' : ' vorziehen oder nachholen'}</h1>
-  <p>${ill ? 'Du bist krank gemeldet. Heute zählt nur Erholung, das Soll pausiert.' : !l.length ? 'Kein Training geplant.' : open.length ? `${open.length} ${open.length === 1 ? 'Übung' : 'Übungen'}, etwa ${min} Minuten` : 'Alles geschafft.'}</p>${d === 2 ? wed(w) : ''}
-  <div class="row">${ill ? '<button class="btn main big" data-act="fit">Wieder fit</button>' : ''}${ses ? `<button class="btn main big" data-act="resume">Weitermachen</button>` : open.length ? `<button class="btn ${ill ? '' : 'main '}big" data-act="start">${ill ? 'Trotzdem trainieren' : 'Training starten'}</button>` : ''}${ses ? '<button class="btn" data-act="drop">Training beenden</button>' : ''}${abChip(w, lists(w)[column(w, d)])}${isT && !S.ill ? '<button class="btn" data-act="krank">Krank melden</button>' : ''}${isT ? '' : '<button class="btn" data-pick="">Zurück zu heute</button>'}</div></div>
+  <p>${ill ? 'Du bist krank gemeldet. Heute zählt nur Erholung, das Soll pausiert.' : ev ? (ev.phase === 'vor' ? `Sportfrei. ${ev.x === 1 ? 'Morgen ist' : `Noch ${ev.x} Tage bis`} ${esc(ev.e.n)}.` : ev.phase === 'nach' ? `Sportfrei. Erholung nach ${esc(ev.e.n)}.` : `${esc(ev.e.n)}. ${evDone ? 'Geschafft!' : 'Viel Erfolg!'}`) : !l.length ? 'Kein Training geplant.' : open.length ? `${open.length} ${open.length === 1 ? 'Übung' : 'Übungen'}, etwa ${min} Minuten` : 'Alles geschafft.'}</p>${d === 2 ? wed(w) : ''}
+  <div class="row">${ill ? '<button class="btn main big" data-act="fit">Wieder fit</button>' : ''}${ev?.phase === 'event' && !evDone ? '<button class="btn main big" data-act="evdone">Event geschafft</button>' : ''}${ses ? `<button class="btn main big" data-act="resume">Weitermachen</button>` : open.length ? `<button class="btn ${ill || ev ? '' : 'main big'}" data-act="start">${ill || ev ? 'Trotzdem trainieren' : 'Training starten'}</button>` : ''}${ses ? '<button class="btn" data-act="drop">Training beenden</button>' : ''}${abChip(w, lists(w)[column(w, d)])}${isT && !S.ill ? '<button class="btn" data-act="krank">Krank melden</button>' : ''}${isT ? '' : '<button class="btn" data-pick="">Zurück zu heute</button>'}</div></div>
   <div class="fig">${first ? media(first) : '<svg data-fig="aushaengen"></svg>'}</div></div></div>
   <div class="wrap">${fresh ? '<div class="note row" style="margin-top:18px"><span class="grow"><b>Ein neuer Trainingsplan liegt bereit.</b><br>Der bisherige bleibt im Menü gespeichert.</span><button class="btn main" data-act="fresh">Ansehen und übernehmen</button><button class="btn" data-act="freshno">Nicht jetzt</button></div>' : ''}${S.set.widget ? widget() : ''}${S.set.streifen ? stripes() : ''}<div class="list drop" data-day="${column(w, d)}" data-w="${w}">${l.map(e => card(e, dn.has(e.id))).join('')}</div>${d === 2 && isAlt(w) && !lists(w)[ALT].length ? altEmpty : ''}
   <div class="row"><button class="btn" data-add="${column(w, d)}">Übung hinzufügen</button><label class="row dim" style="display:flex">Anderer Tag <select data-daysel style="width:auto">${DAYS.map((x, i) => `<option value="${i}" ${i === d ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div></div>`;
@@ -121,15 +121,16 @@ function weekView() {
   return `<div class="wrap"><div class="head"><h1>${name}</h1>${undo ? '<button class="btn" data-act="undo">Rückgängig</button>' : ''}${S.weeks[w]?.d ? '<button class="btn" data-act="reset">Auf Grundplan zurücksetzen</button>' : ''}<button class="btn" data-off="-1" aria-label="Woche zurück">‹</button>${off ? '<button class="btn" data-off="0">Heute</button>' : ''}<button class="btn" data-off="1" aria-label="Woche vor">›</button></div><p class="dim" style="padding-top:8px">Karte gedrückt halten oder am Griff ziehen. Antippen öffnet die Übung.</p></div>
   <div class="week" style="padding-inline:max(20px,env(safe-area-inset-left,0px))">${DAYS.map((n, d) => {
     const dt = plus(m, d), c = column(w, d), l = items(w, d), min = Math.round(l.reduce((s, e) => s + estimate(e), 0) / 60);
-    return `<section class="col ${iso(dt) === t ? 'now' : ''}"><header><b>${n}</b><span>${dt.getDate()}. ${MON[dt.getMonth()].slice(0, 3)}${S.sick[iso(dt)] ? ' · krank' : l.length ? ` · ${min} Min.` : ''}</span>${d === 2 ? wed(w) : lists(w)[c].some(id => S.ex[id]?.ab) ? `<button class="btn" style="font-size:14px;padding:4px 10px;margin-top:6px" aria-label="Woche ${abOf(w)}, wechseln" data-act="ab">Woche ${abOf(w)} ⇄</button>` : ''}</header><div class="drop" data-day="${c}" data-w="${w}">${l.map(e => card(e, dn.has(e.id))).join('')}</div>${d === 2 && isAlt(w) && !lists(w)[ALT].length ? '<button class="btn" data-act="importalt">Programm einfügen</button>' : ''}<button class="btn" data-add="${c}">+ Übung</button></section>`;
+    const evd = evOn(iso(dt));
+    return `<section class="col ${iso(dt) === t ? 'now' : ''} ${evd ? 'frei' : ''}"><header><b>${n}</b><span>${dt.getDate()}. ${MON[dt.getMonth()].slice(0, 3)}${S.sick[iso(dt)] ? ' · krank' : evd ? (evd.phase === 'event' ? ` · ${esc(evd.e.n)}` : ' · sportfrei') : l.length ? ` · ${min} Min.` : ''}</span>${d === 2 ? wed(w) : lists(w)[c].some(id => S.ex[id]?.ab) ? `<button class="btn" style="font-size:14px;padding:4px 10px;margin-top:6px" aria-label="Woche ${abOf(w)}, wechseln" data-act="ab">Woche ${abOf(w)} ⇄</button>` : ''}</header><div class="drop" data-day="${c}" data-w="${w}">${l.map(e => card(e, dn.has(e.id))).join('')}</div>${d === 2 && isAlt(w) && !lists(w)[ALT].length ? '<button class="btn" data-act="importalt">Programm einfügen</button>' : ''}<button class="btn" data-add="${c}">+ Übung</button></section>`;
   }).join('')}</div>`;
 }
 const kind = l => ({ tr: l?.done?.some(x => x.fig !== 'bouldern'), bo: l?.done?.some(x => x.fig === 'bouldern') });
 function calendar() {
   const n = new Date(), f = new Date(n.getFullYear(), n.getMonth() + calM, 1), days = new Date(f.getFullYear(), f.getMonth() + 1, 0).getDate();
   let tr = 0, bo = 0, si = 0, h = DAYS.map(d => `<span>${d.slice(0, 2)}</span>`).join('') + '<i></i>'.repeat(wday(f));
-  for (let i = 1; i <= days; i++) { const k = iso(new Date(f.getFullYear(), f.getMonth(), i)), x = kind(S.log[k]); if (x.tr) tr++; if (x.bo) bo++; const il = S.sick[k]; if (il) si++; h += `<button data-date="${k}" class="${x.tr ? 'tr' : ''} ${x.bo ? 'bo' : ''} ${il ? 'si' : ''} ${k === iso(n) ? 'today' : ''}">${i}${x.tr || x.bo || il ? `<small>${x.tr && x.bo ? 'Beides' : x.bo ? 'Bouldern' : x.tr ? 'Training' : 'Krank'}</small>` : ''}</button>`; }
-  return `<div class="wrap"><div class="head"><h1>${MON[f.getMonth()]} ${f.getFullYear()}</h1><button class="btn" data-act="verlauf">Kommentare und Verlauf</button><button class="btn" data-cal="-1" aria-label="Monat zurück">‹</button>${calM ? '<button class="btn" data-cal="0">Heute</button>' : ''}<button class="btn" data-cal="1" aria-label="Monat vor">›</button></div><p style="padding-top:8px">${tr} ${tr === 1 ? 'Trainingstag' : 'Trainingstage'}, ${bo}-mal gebouldert${si ? `, ${si} ${si === 1 ? 'Krankheitstag' : 'Krankheitstage'}` : ''}</p><div class="cal">${h}</div><p class="key"><i class="tr"></i>Training<i class="bo"></i>Bouldern<i class="si"></i>Krank</p><p class="dim">Tag antippen, um etwas einzutragen. Geplant wird in der Woche.</p></div>`;
+  for (let i = 1; i <= days; i++) { const k = iso(new Date(f.getFullYear(), f.getMonth(), i)), x = kind(S.log[k]); if (x.tr) tr++; if (x.bo) bo++; const il = S.sick[k], v = x.tr || x.bo || il ? null : evOn(k), own = S.log[k]?.done?.some(q => q.fig === 'event') ? evOn(k) : null, vv = own?.phase === 'event' ? own : v; if (il) si++; h += `<button data-date="${k}" class="${x.tr ? 'tr' : ''} ${x.bo ? 'bo' : ''} ${il ? 'si' : ''} ${vv ? 'ev' : ''} ${k === iso(n) ? 'today' : ''}"${vv ? ` style="${evStyle(vv)}"` : ''}>${i}${vv ? `<small>${vv.phase === 'event' ? esc(vv.e.n) : 'frei'}</small>` : x.tr || x.bo || il ? `<small>${x.tr && x.bo ? 'Beides' : x.bo ? 'Bouldern' : x.tr ? 'Training' : 'Krank'}</small>` : ''}</button>`; }
+  return `<div class="wrap"><div class="head"><h1>${MON[f.getMonth()]} ${f.getFullYear()}</h1><button class="btn" data-act="verlauf">Kommentare und Verlauf</button><button class="btn" data-cal="-1" aria-label="Monat zurück">‹</button>${calM ? '<button class="btn" data-cal="0">Heute</button>' : ''}<button class="btn" data-cal="1" aria-label="Monat vor">›</button></div><p style="padding-top:8px">${tr} ${tr === 1 ? 'Trainingstag' : 'Trainingstage'}, ${bo}-mal gebouldert${si ? `, ${si} ${si === 1 ? 'Krankheitstag' : 'Krankheitstage'}` : ''}</p><div class="cal">${h}</div><p class="key"><i class="tr"></i>Training<i class="bo"></i>Bouldern<i class="si"></i>Krank<i class="ek"></i>Event, davor und danach sportfrei</p>${evList()}<p class="dim">Tag antippen, um etwas einzutragen. Geplant wird in der Woche.</p></div>`;
 }
 // ---------- Krank ----------
 // S.sick = kranke Tage, S.ill = nächster Tag, der noch einzutragen ist, solange sie krank gemeldet ist
@@ -139,6 +140,26 @@ function sickSet(k, on) {
   save(); render();
 }
 
+// ---------- Events ----------
+const evOn = k => Widget.eventOn(S.events, k);
+// Vor dem Event wird das Rot Tag für Tag kräftiger, danach blasser. Jeder Tag trägt seinen Teil des Verlaufs
+const red = v => `color-mix(in srgb,#c8102e ${Math.round(v * 100)}%,var(--soft))`;
+const evStyle = v => `background:linear-gradient(90deg,${red(v.a)},${red(v.b)});color:${(v.a + v.b) / 2 > .7 ? '#fff' : 'var(--ink)'}`;
+const evDate = e => { const a = day0(e.d), b = plus(a, e.len - 1); return e.len > 1 ? `${a.getDate()}. ${a.getMonth() !== b.getMonth() ? MON[a.getMonth()] + ' ' : ''}bis ${b.getDate()}. ${MON[b.getMonth()]} ${b.getFullYear()}` : `${DAYS[wday(a)]}, ${a.getDate()}. ${MON[a.getMonth()]} ${a.getFullYear()}`; };
+function evList() {
+  const t = iso(new Date()), l = S.events.toSorted((a, b) => a.d < b.d ? -1 : 1).filter(e => iso(plus(day0(e.d), e.len - 1 + e.post)) >= t || day0(e.d).getMonth() === new Date(new Date().getFullYear(), new Date().getMonth() + calM, 1).getMonth());
+  return `<h2 style="padding-top:18px">Events</h2>${l.map(e => `<button class="opt" data-ev="${e.id}"><i class="evdot"></i><span><b>${esc(e.n)}</b><small>${evDate(e)}, sportfrei ${e.pre} ${e.pre === 1 ? 'Tag' : 'Tage'} davor und ${e.post} danach</small></span></button>`).join('')}<div class="row" style="padding:12px 0"><button class="btn" data-act="evneu">Event eintragen</button></div>`;
+}
+function evEdit(id, day) {
+  const old = S.events.find(e => e.id === id), l = S.events.at(-1), e = old || { n: '', d: day || iso(new Date()), len: 1, pre: l?.pre ?? 3, post: l?.post ?? 3 };
+  const num = (i, t, v, min, max) => `<label>${t}<input id="${i}" type="number" inputmode="numeric" min="${min}" max="${max}" required value="${v}"></label>`;
+  dialog(`<form method="dialog"><div class="row"><h2 class="grow">${old ? 'Event ändern' : 'Event eintragen'}</h2><button type="button" class="x" data-close aria-label="Schließen">×</button></div><label>Name<input id="v-n" required maxlength="60" value="${esc(e.n)}" placeholder="z. B. Boulder-Cup"></label><div class="two"><label>Datum<input id="v-d" type="date" required value="${e.d}"></label>${num('v-len', 'Dauer in Tagen', e.len, 1, 14)}${num('v-pre', 'Sportfrei davor (Tage)', e.pre, 0, 28)}${num('v-post', 'Sportfrei danach (Tage)', e.post, 0, 28)}</div><p class="dim">An sportfreien Tagen pausieren Soll und Serie.</p><button class="btn main big">Speichern</button>${old ? '<button type="button" class="btn red" id="v-del">Event löschen</button>' : ''}</form>`, d => {
+    const g = i => d.querySelector(i).value.trim();
+    d.querySelector('form').onsubmit = ev => { ev.preventDefault(); if (!g('#v-n')) return; const n = { id: old?.id || Plan.uid(), n: g('#v-n'), d: g('#v-d'), len: +g('#v-len'), pre: +g('#v-pre'), post: +g('#v-post') }; if (old) S.events[S.events.indexOf(old)] = n; else S.events.push(n); save(); d.close(); render(); toast('Event gespeichert.'); };
+    if (old) d.querySelector('#v-del').onclick = () => { S.events = S.events.filter(q => q !== old); save(); d.close(); render(); toast('Event gelöscht.'); };
+  });
+}
+
 // ---------- Widget ----------
 const ICO = { cal: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/>', ziel: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4"/><path d="M12 12L20 4"/>', feuer: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-2 1-3.500 2-4.500 0 2 1 3 2 3 1.500-2 0-5 2-9.500Z"/>' };
 const ico = (n, c = '') => `<i class="ico ${c}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[n]}</svg></i>`;
@@ -146,13 +167,13 @@ const triDay = k => { const d = day0(k); return `${d.getDate()}. ${MON[d.getMont
 function numbers() {
   const t = iso(new Date()); if (!S.tri) { S.tri = Widget.begin(t); save(); }
   const hurt = Object.values(S.vals).flat().filter(v => v.feel === HURT).map(v => v.d).sort().at(-1) || '';
-  return Widget.stats(Object.keys(S.log).filter(k => S.log[k].done?.length), S.tri, t, hurt, Object.keys(S.sick));
+  return Widget.stats(Object.keys(S.log).filter(k => S.log[k].done?.length), S.tri, t, hurt, Object.keys(S.sick), S.events);
 }
 function widget(force) {
   const o = numbers(), q = Widget.pick(o, S.spruch, iso(new Date()), force); if (q.mem !== S.spruch) { S.spruch = q.mem; save(); }
-  return `<section class="wid ${o.mood}" aria-label="Trainings-Widget"><button data-act="widcal"><span class="wh">${ico('cal')}Woche</span><b class="wn">${o.w} von 7</b><span class="wdays">${o.week.map((x, i) => `<span class="${x ? 'on' : o.ills[i] ? 'ill' : ''} ${i === o.wd ? 'now' : ''}"><i></i>${DAYS[i][0]}</span>`).join('')}</span></button>
+  return `<section class="wid ${o.mood}" aria-label="Trainings-Widget"><button data-act="widcal"><span class="wh">${ico('cal')}Woche</span><b class="wn">${o.w} von 7</b><span class="wdays">${o.week.map((x, i) => `<span class="${x ? 'on' : o.ills[i] ? (S.sick[iso(plus(monday(new Date()), i))] ? 'ill' : 'evd') : ''} ${i === o.wd ? 'now' : ''}"><i></i>${DAYS[i][0]}</span>`).join('')}</span></button>
   <button data-act="widtri"><span class="wh">${ico('ziel')}Trimester gesamt</span><span><b class="wn">${o.done}</b> <small>${o.done === 1 ? 'Workout' : 'Workouts'}</small></span><span class="wbar"><i style="width:${Math.min(100, 100 * o.done / o.goal)}%"></i></span><span class="chip">${o.soon ? `Startet am ${triDay(o.from)}` : o.done >= o.goal ? `Ziel ${o.goal} geschafft` : `Ziel ${o.goal} im Blick`}</span></button>
-  <div><span class="wh">${ico('feuer', 'hot')}<span>Streak & Motivation<br>Dein Flow</span>${o.sick ? `<em class="kr">Krank · Tag ${o.sick}</em>` : ''}</span><span class="wflow"><b class="wn">${o.streak}</b><b>${o.streak === 1 ? 'Tag' : 'Tage'} in Folge<br>${o.weeks} ${o.weeks === 1 ? 'Woche' : 'Wochen'}</b></span><button class="wsay" data-act="widsay" aria-label="${esc(q.text)} Anderen Spruch zeigen"><b>${esc(q.text)}</b><small>${esc(o.fact)}</small></button><button class="wplus" data-act="widadd" aria-label="Training eintragen">+</button></div></section>`;
+  <div><span class="wh">${ico('feuer', 'hot')}<span>Streak & Motivation<br>Dein Flow</span>${o.sick ? `<em class="kr">Krank · Tag ${o.sick}</em>` : o.ev ? `<em class="kr evb">${o.ev.phase === 'vor' ? (o.ev.x === 1 ? 'Morgen' : `Noch ${o.ev.x} Tage`) : o.ev.phase === 'nach' ? 'Erholung' : 'Event'}</em>` : ''}</span><span class="wflow"><b class="wn">${o.streak}</b><b>${o.streak === 1 ? 'Tag' : 'Tage'} in Folge<br>${o.weeks} ${o.weeks === 1 ? 'Woche' : 'Wochen'}</b></span><button class="wsay" data-act="widsay" aria-label="${esc(q.text)} Anderen Spruch zeigen"><b>${esc(q.text)}</b><small>${esc(o.fact)}</small></button><button class="wplus" data-act="widadd" aria-label="Training eintragen">+</button></div></section>`;
 }
 function triEdit() {
   const o = numbers(), t = S.tri;
@@ -464,6 +485,7 @@ const DO = {
   parse: () => { impText = $('#paste').value; const r = Plan.parsePlan(impText, impOnly); if (!r.rows.length) return toast('Darin ist keine Tabelle mit Übungen zu erkennen.'); imp = r; go('plan'); },
   impall: () => impApply(true), impdays: () => impApply(false), testton: () => { wake(); const t = S.set.ton; S.set.ton = true; SND.fin(); S.set.ton = t; },
   neu: lookNew, install: async () => { const i = installer; installer = null; await i.prompt(); render(); },
+  evneu: () => evEdit(), evdone: () => { const k = iso(new Date()), e = evOn(k).e; (S.log[k] ||= { done: [] }).done.push({ id: 'event:' + e.id, n: e.n, fig: 'event', a: '' }); save(); render(); toast('Stark. Jetzt ausruhen.'); },
   krank: () => { sickSet(iso(new Date()), true); toast('Krank gemeldet. Gute Besserung!'); }, fit: () => { sickSet(iso(new Date()), false); toast('Schön, dass du wieder da bist.'); },
   widcal: () => { calM = 0; go('kalender'); }, widtri: triEdit, widadd: addTraining, widsay: () => { $('.wid').outerHTML = widget(true); },
   backup, restore, verlauf: () => { H = { n: '', z: '0', on: false }; go('verlauf'); }, auswerten: () => { H.on = true; render(); },
@@ -486,6 +508,7 @@ document.addEventListener('click', ev => {
   if (d.tick) { const e = S.ex[d.tick], was = doneIn(w).has(e.id); if (was) for (let i = 0; i < 7; i++) { const k = iso(plus(day0(w), i)); if (S.log[k]) log(e, false, k); } else log(e); save(); return render(); }
   if (d.impdel) { imp.rows.splice(+d.impdel, 1); return render(); }
   if (d.arch) { remember(); const a = S.archive.splice(+d.arch, 1)[0]; S.archive.unshift(copy({ date: iso(new Date()), ex: S.ex, base: S.base, notes: S.notes })); S.ex = a.ex; S.base = a.base; S.notes = a.notes; for (const k of Object.keys(S.weeks)) delete S.weeks[k].d; S.session = null; save(); go('heute'); return toast('Früherer Plan ist wieder da.', true); }
+  if (d.ev) return evEdit(d.ev);
   if (d.entry) return editEntry(d.n, +d.entry);
   if (d.date) return dayInfo(d.date);
 });
@@ -506,7 +529,8 @@ document.addEventListener('change', ev => {
 });
 function dayInfo(k) {
   const l = S.log[k], d = day0(k), fut = k > iso(new Date()), bo = kind(l).bo;
-  dialog(`<div class="stack"><div class="row"><h2 class="grow">${DAYS[wday(d)]}, ${d.getDate()}. ${MON[d.getMonth()]}</h2><button class="x" data-close aria-label="Schließen">×</button></div>${l ? `<div>${l.done.map(x => `<p><b>${esc(x.n)}</b> <span class="dim">${esc(x.a || '')}</span>${x.fig === 'frei' ? ` <button class="btn" data-frei="${esc(x.id)}">Austragen</button>` : ''}</p>`).join('')}</div>` : `<p>${fut ? 'Liegt noch vor dir.' : 'Nichts eingetragen.'}</p>`}${fut ? '' : `<button class="btn" id="bo">${bo ? 'Bouldern austragen' : 'Bouldern eintragen'}</button><button class="btn" id="si">${S.sick[k] ? 'Doch nicht krank' : 'Als krank eintragen'}</button>`}</div>`, x => {
+  dialog(`<div class="stack"><div class="row"><h2 class="grow">${DAYS[wday(d)]}, ${d.getDate()}. ${MON[d.getMonth()]}</h2><button class="x" data-close aria-label="Schließen">×</button></div>${l ? `<div>${l.done.map(x => `<p><b>${esc(x.n)}</b> <span class="dim">${esc(x.a || '')}</span>${x.fig === 'frei' || x.fig === 'event' ? ` <button class="btn" data-frei="${esc(x.id)}">Austragen</button>` : ''}</p>`).join('')}</div>` : `<p>${fut ? 'Liegt noch vor dir.' : 'Nichts eingetragen.'}</p>`}${evOn(k) ? `<p class="note"><b>${esc(evOn(k).e.n)}</b><br>${evOn(k).phase === 'event' ? 'Event' : 'Sportfrei'}</p>` : ''}<button class="btn" id="evb">${evOn(k) ? 'Event ändern' : 'Event an diesem Tag eintragen'}</button>${fut ? '' : `<button class="btn" id="bo">${bo ? 'Bouldern austragen' : 'Bouldern eintragen'}</button><button class="btn" id="si">${S.sick[k] ? 'Doch nicht krank' : 'Als krank eintragen'}</button>`}</div>`, x => {
+    x.querySelector('#evb').onclick = () => evEdit(evOn(k)?.e.id, k);
     const kr = x.querySelector('#si'); if (kr) kr.onclick = () => { x.close(); sickSet(k, !S.sick[k]); };
     x.querySelectorAll('[data-frei]').forEach(f => f.onclick = () => { S.log[k].done = S.log[k].done.filter(q => q.id !== f.dataset.frei); if (!S.log[k].done.length) delete S.log[k]; save(); x.close(); render(); });
     const b = x.querySelector('#bo'); if (b) b.onclick = () => { const o = S.log[k] ||= { done: [] }; if (bo) o.done = o.done.filter(q => q.fig !== 'bouldern'); else { const e = Object.values(S.ex).find(q => q.fig === 'bouldern'); o.done.push({ id: e?.id || 'bouldern', n: e?.name || 'Bouldern', fig: 'bouldern', a: '' }); } if (!o.done.length) delete S.log[k]; save(); x.close(); render(); };
