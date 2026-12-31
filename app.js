@@ -16,7 +16,7 @@ const kw = d => { const t = plus(d, 3 - wday(d)), j = new Date(t.getFullYear(), 
 // ---------- Speicher ----------
 const KEY = 'tigerfit';
 const EXTRAS = [
-  ['widget', 'Trainings-Widget', 'Woche, Trimester und Serie auf „Heute“, mit ehrlichem Spruch', true],
+  ['widget', 'Trainings-Widget', 'Woche, Quartal und Serie auf „Heute“, mit ehrlichem Spruch', true],
   ['ton', 'Signaltöne', 'Start, Ende und die letzten 3 Sekunden', true],
   ['vibration', 'Vibration', 'Bei Start, Ende und Seitenwechsel', true],
   ['saetze', 'Ergebnis pro Satz', 'Nach jedem Satz steht das Ziel da, Plus und Minus ändern es', true],
@@ -179,20 +179,22 @@ const ico = (n, c = '') => `<i class="ico ${c}"><svg viewBox="0 0 24 24" aria-hi
 const triDay = k => { const d = day0(k); return `${d.getDate()}. ${MON[d.getMonth()]}`; };
 function numbers() {
   const t = iso(new Date()); if (!S.tri) { S.tri = Widget.begin(t); save(); }
+  // Früher waren es Trimester mit vier Monaten. Ziel, Beginn und alle Einträge bleiben
+  if (S.tri.months) { delete S.tri.months; save(); }
   const hurt = Object.values(S.vals).flat().filter(v => v.feel === HURT).map(v => v.d).sort().at(-1) || '';
   return Widget.stats(Object.keys(S.log).filter(k => S.log[k].done?.length), S.tri, t, hurt, Object.keys(S.sick), S.events);
 }
 function widget(force) {
   const o = numbers(), q = Widget.pick(o, S.spruch, iso(new Date()), force); if (q.mem !== S.spruch) { S.spruch = q.mem; save(); }
   return `<section class="wid ${o.mood}" aria-label="Trainings-Widget"><button data-act="widcal"><span class="wh">${ico('cal')}Woche</span><b class="wn">${o.w} von 7</b><span class="wdays">${o.week.map((x, i) => `<span class="${x ? 'on' : o.ills[i] ? (S.sick[iso(plus(monday(new Date()), i))] ? 'ill' : 'evd') : ''} ${i === o.wd ? 'now' : ''}"><i></i>${DAYS[i][0]}</span>`).join('')}</span></button>
-  <button data-act="widtri"><span class="wh">${ico('ziel')}Trimester gesamt</span><span><b class="wn">${o.done}</b> <small>${o.done === 1 ? 'Workout' : 'Workouts'}</small></span><span class="wbar"><i style="width:${Math.min(100, 100 * o.done / o.goal)}%"></i></span><span class="chip">${o.soon ? `Startet am ${triDay(o.from)}` : o.done >= o.goal ? `Ziel ${o.goal} geschafft` : `Ziel ${o.goal} im Blick`}</span></button>
+  <button data-act="widtri"><span class="wh">${ico('ziel')}Quartal gesamt</span><span><b class="wn">${o.done}</b> <small>${o.done === 1 ? 'Workout' : 'Workouts'}</small></span><span class="wbar"><i style="width:${Math.min(100, 100 * o.done / o.goal)}%"></i></span><span class="chip">${o.soon ? `Startet am ${triDay(o.from)}` : o.done >= o.goal ? `Ziel ${o.goal} geschafft` : `Ziel ${o.goal} im Blick`}</span></button>
   <div><span class="wh">${ico('feuer', 'hot')}<span>Streak & Motivation<br>Dein Flow</span>${o.sick ? `<em class="kr">Krank · Tag ${o.sick}</em>` : o.ev ? `<em class="kr evb">${o.ev.phase === 'vor' ? (o.ev.x === 1 ? 'Morgen' : `Noch ${o.ev.x} Tage`) : o.ev.phase === 'nach' ? 'Erholung' : 'Event'}</em>` : ''}</span><span class="wflow"><b class="wn">${o.streak}</b><b>${o.streak === 1 ? 'Tag' : 'Tage'} in Folge<br>${o.weeks} ${o.weeks === 1 ? 'Woche' : 'Wochen'}</b></span><button class="wsay" data-act="widsay" aria-label="${esc(q.text)} Anderen Spruch zeigen"><b>${esc(q.text)}</b><small>${esc(o.fact)}</small></button><button class="wplus" data-act="widadd" aria-label="Training eintragen">+</button></div></section>`;
 }
 function triEdit() {
   const o = numbers(), t = S.tri;
-  dialog(`<form method="dialog"><div class="row"><h2 class="grow">Trimester</h2><button type="button" class="x" data-close aria-label="Schließen">×</button></div><p>${triDay(o.from)} bis ${triDay(iso(plus(day0(o.end), -1)))}. ${o.soon ? '' : `Soll bis heute: ${o.due}, geschafft: ${o.done}.`}</p><p class="dim">Es zählt jeder Tag mit mindestens einer erledigten Übung. Eine Woche zählt für die Serie ab 5 Trainingstagen.</p>
-  <div class="two"><label>Beginn<input id="t-from" type="date" required value="${t.from}"></label><label>Dauer<select id="t-mon"><option value="3" ${t.months === 3 ? 'selected' : ''}>3 Monate</option><option value="4" ${t.months === 4 ? 'selected' : ''}>4 Monate</option></select></label><label>Ziel in Workouts<input id="t-goal" type="number" min="1" max="130" required value="${t.goal}"></label><label>Schon vor der App geschafft<input id="t-pri" type="number" min="0" max="130" value="${t.prior}"></label></div><button class="btn main big">Speichern</button></form>`, d => {
-    d.querySelector('form').onsubmit = ev => { ev.preventDefault(); const g = i => d.querySelector(i).value; Object.assign(t, { from: g('#t-from'), months: +g('#t-mon'), goal: +g('#t-goal'), prior: +g('#t-pri') || 0 }); save(); d.close(); render(); };
+  dialog(`<form method="dialog"><div class="row"><h2 class="grow">Quartal</h2><button type="button" class="x" data-close aria-label="Schließen">×</button></div><p>${triDay(o.from)} bis ${triDay(iso(plus(day0(o.end), -1)))}. ${o.soon ? '' : `Soll bis heute: ${o.due}, geschafft: ${o.done}.`}</p><p class="dim">Es zählt jeder Tag mit mindestens einer erledigten Übung. Eine Woche zählt für die Serie ab 5 Trainingstagen. Neue Quartale beginnen im Januar, April, Juli und Oktober.</p>
+  <div class="two"><label>Zählen ab<input id="t-from" type="date" required value="${t.from}"></label><label>Workouts pro Quartal<input id="t-goal" type="number" min="1" max="130" required value="${t.goal}"></label><label>Schon vor der App geschafft<input id="t-pri" type="number" min="0" max="130" value="${t.prior}"></label></div><button class="btn main big">Speichern</button></form>`, d => {
+    d.querySelector('form').onsubmit = ev => { ev.preventDefault(); const g = i => d.querySelector(i).value; Object.assign(t, { from: g('#t-from'), goal: +g('#t-goal'), prior: +g('#t-pri') || 0 }); save(); d.close(); render(); };
   });
 }
 function addTraining() {
