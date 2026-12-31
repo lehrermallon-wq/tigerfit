@@ -1,7 +1,8 @@
 {
- "v": 11,
+ "v": 12,
  "neu": [
-  "Das Widget zählt jetzt Quartale statt Trimester"
+  "Neue Figur für Wall-Walks",
+  "Beim Umbenennen einer Übung passt sich die Figur von selbst an"
  ],
  "files": [
   "./",
@@ -21,10 +22,10 @@
   "./": "2e2533cf16817d42",
   "index.html": "2e2533cf16817d42",
   "style.css": "993f72bb08b29a47",
-  "figures.js": "9695915c74f8ff22",
+  "figures.js": "b2af3cf538eef852",
   "plan.js": "cb19f103c4bec80e",
   "widget.js": "c38a3b9a1371f8b4",
-  "app.js": "b2b6ba88506cf586",
+  "app.js": "94d62aa265ac8fb1",
   "manifest.webmanifest": "baa951a693d70cba",
   "icon-180.png": "639a0adacfa98363",
   "icon-192.png": "acf78e52c6d70c1a",

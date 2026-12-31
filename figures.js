@@ -163,6 +163,10 @@
     wandgleiten: { front: 1, r: 30, g: 'Wand', w: [.2, .4], d: [slow, slow], p: [f({ a: { a: [-28, 88] }, b: { a: [208, 92] } }), f({ a: { a: [58, 86] }, b: { a: [122, 94] } })], back: () => box(60, 0, 200, 228, '#e6dbd0', 4) },
     kraehe: { r: 60, w: [.4, 2], d: [1, 1], p: [{ h: [134, 58], t: -8, a: [176, 4], l: { a: [-33, 232] }, hd: 25 }, { h: [142, 66], t: -18, a: [176, 4], l: { a: [-37, 200] }, hd: 35 }] },
     pressexzentrik: { r: 90, g: 'Wand', loop: 1, d: [1.6, 1.8, .8], w: [.6, 0, .8], p: [{ h: [190, 111], t: -88, a: [190, 4], l: { a: [92, 92] } }, { h: [178, 108], t: -76, a: [190, 4], l: { a: [205, 110] } }, { h: [146, 80], t: -30, a: [190, 4], l: { a: [240, 262] } }], back: wall(212) },
+    wallwalk: { r: 90, g: 'Wand', loop: 1, st: 5.2, d: [1, 1.1, 1.1, 1.1, 1.1, 1.1, 1.1, 1], w: [.6, 0, 0, 0, 3, 0, 0, 0], p: (() => {
+      const q = (h, t, x, y, k = 0) => ({ h, t, a: [x + 7 * k, 4], b: [x - 7 * k, 4], l: [108, y + 5 * k], m: [108, y - 5 * k], pt: y > 100 ? 1 : 0, hd: y < 30 ? 8 : 0 });
+      const A = q([185, 39], 22, 233, 9), B = q([188, 74], -18, 237, 54, 1), C = q([183, 104], -62, 207, 136, -1), D = q([158, 109], -79, 169, 173, 1), E = q([120, 111], -84, 127, 193);
+      return [A, B, C, D, E, { ...D }, { ...C }, { ...B }]; })(), back: wall(90) },
     leiste: { front: 1, r: 120, fin: 1, g: 'Fingerboard, Stuhl oder Hocker', w: [1, 1], p: [fing({}), fing({ h: [160, 109] })], back: () => board() + stool(), fore: grip('crimp') },
     drag: { front: 1, r: 120, fin: 1, g: 'Fingerboard, Stuhl oder Hocker', w: [1, 1], p: [fing({}), fing({ h: [160, 109] })], back: () => board() + stool(), fore: grip('drag') },
     repeaters: { front: 1, r: 180, fin: 1, g: 'Fingerboard, Stuhl oder Hocker', w: [2.2, .7], d: [.4, .4], p: [fing({}), fing({ h: [160, 112], a: [196, 122], b: [124, 122] })], back: () => board() + stool(), fore: grip('drag') },
@@ -189,6 +193,7 @@
 
   // Reihenfolge zählt: die erste passende Regel gewinnt.
   const RULES = [
+    ['wallwalk', /wall.?walk|handstand.?absenk/],
     ['renegade', /renegade|plank drag/], ['handtuch', /towel|handtuch|fat.?grip/], ['trizeps', /tri[zc]eps/], ['diamant', /diamond|diamant|enge liegest/],
     ['bouldern', /boulder|klettern/], ['repeaters', /repeater|7\/3/], ['drag', /drag|offen.*griff/], ['leiste', /crimp|leiste|fingerboard|hangboard/],
     ['wandgleiten', /wall slide|wall angel/], ['armkreisen', /schultermobil|warm-?up|armkreis|aufwärm/], ['handgelenk', /handgelenk|wrist/],
@@ -233,13 +238,14 @@
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
     let x0 = Math.min(...xs) - 26, x1 = Math.max(...xs) + 26, y1 = Math.max(...ys) + 14;
     if (x.fin) { x1 = 316; y1 += 14; }
+    if (x.st) y1 += 10;
     if (x.ins) { x1 = 316; y1 = Math.max(y1, 206); }
     let w = Math.max(x1 - x0, 170), h = Math.max(y1 + 10, w * .72); w = Math.max(w, h * 1.1);
     const cx = (x0 + x1) / 2;
     return views[id] = [cx - w / 2, Y + 10 - h, w, h].map(n1).join(' ');
   }
   // Standbild: die Pose, an der man die Übung erkennt
-  const still = id => { const x = F[id] || F.allgemein, w = i => x.w?.[i] ?? .15, d = i => x.d?.[i] ?? .8; return `<svg viewBox="${view(id)}" aria-hidden="true">${draw(id, x.loop && x.lin ? .01 : id === 'negativ' ? 2.5 : w(0) + d(0) + .01)}</svg>`; };
+  const still = id => { const x = F[id] || F.allgemein, w = i => x.w?.[i] ?? .15, d = i => x.d?.[i] ?? .8; return `<svg viewBox="${view(id)}" aria-hidden="true">${draw(id, x.st ? x.st : x.loop && x.lin ? .01 : id === 'negativ' ? 2.5 : w(0) + d(0) + .01)}</svg>`; };
   let live = [];
   function play(svg, id) {
     svg.setAttribute('viewBox', view(id)); live = live.filter(o => o.svg.isConnected && o.svg !== svg);
