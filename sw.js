@@ -4,6 +4,8 @@ const META = 'tigerfit-stand';
 const current = async () => (await (await caches.open(META)).match('aktuell'))?.text();
 // Kurz nach dem Hochladen liefert der Server manchmal noch alte Dateien. Die Prüfsumme verhindert eine gemischte Fassung
 async function right(r, sum) { if (!sum) return true; const h = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.arrayBuffer())); return [...h].map(x => x.toString(16).padStart(2, '0')).join('').startsWith(sum); }
+// GitHub erlaubt dem Browser, Dateien zehn Minuten zu behalten. Ohne diese Zeile liefe nach dem Aktualisieren noch der alte Code
+const fresh = r => { const h = new Headers(r.headers); h.set('cache-control', 'no-store'); return new Response(r.body, { status: r.status, headers: h }); };
 async function fetchAll() {
   const info = await (await fetch('version.json?neu=' + Date.now(), { cache: 'no-store' })).json(), old = await current(), name = 'tigerfit-v' + info.v;
   if (name === old) return;
@@ -21,5 +23,5 @@ self.addEventListener('message', e => { if (e.data === 'aktualisieren') e.waitUn
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin || u.searchParams.has('neu')) return;
-  e.respondWith((async () => { const n = await current(); return (n && await (await caches.open(n)).match(e.request, { ignoreSearch: true })) || fetch(e.request); })());
+  e.respondWith((async () => { const n = await current(); const r = n && await (await caches.open(n)).match(e.request, { ignoreSearch: true }); return r ? fresh(r) : fetch(e.request); })());
 });
