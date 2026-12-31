@@ -1,10 +1,10 @@
 {
- "v": 8,
+ "v": 9,
  "neu": [
-  "Mammutmarsch als eigenes Event, mit Herzen",
-  "Sportveranstaltungen im Kalender, mit sportfreien Tagen davor und danach",
-  "Fürs Handy angepasst, im Vollbild und offline nutzbar",
-  "Trainings-Widget mit Sprüchen und Krankmeldung"
+  "Ergebnis pro Satz mit Plus und Minus, auch im Verlauf",
+  "Die Erholungsuhr stimmt auch nach App-Wechsel oder Sperre",
+  "Vibration bei Start, Ende und Seitenwechsel",
+  "Das Display bleibt im ganzen Training an"
  ],
  "files": [
   "./",
@@ -23,11 +23,11 @@
  "pruef": {
   "./": "2e2533cf16817d42",
   "index.html": "2e2533cf16817d42",
-  "style.css": "1a8b03ef8c15db9b",
+  "style.css": "993f72bb08b29a47",
   "figures.js": "9695915c74f8ff22",
   "plan.js": "cb19f103c4bec80e",
   "widget.js": "5e66a7528e9ed812",
-  "app.js": "cf4b368f0088c29a",
+  "app.js": "04616f045dfe0dc1",
   "manifest.webmanifest": "baa951a693d70cba",
   "icon-180.png": "639a0adacfa98363",
   "icon-192.png": "acf78e52c6d70c1a",

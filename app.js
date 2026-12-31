@@ -18,6 +18,8 @@ const KEY = 'tigerfit';
 const EXTRAS = [
   ['widget', 'Trainings-Widget', 'Woche, Trimester und Serie auf „Heute“, mit ehrlichem Spruch', true],
   ['ton', 'Signaltöne', 'Start, Ende und die letzten 3 Sekunden', true],
+  ['vibration', 'Vibration', 'Bei Start, Ende und Seitenwechsel', true],
+  ['saetze', 'Ergebnis pro Satz', 'Nach jedem Satz steht das Ziel da, Plus und Minus ändern es', true],
   ['werte', 'Kommentare', 'Fragt nach jeder Übung, wie es war, und zeigt den letzten Kommentar', true],
   ['finger', 'Finger-Schutz', 'Taste „Zug im Finger“ und Erinnerung an entlastete Füße in den ersten 3 Wochen', true],
   ['hinweis', 'Verschiebe-Hinweis', 'Meldet sich, wenn das Fingerboard ungünstig liegt', true],
@@ -211,7 +213,7 @@ function stripes() {
 function menu() {
   return `<div class="wrap"><div class="head"><h1>Menü</h1></div>
   <h2 style="padding-top:26px">Extras</h2><div class="menu">${EXTRAS.map(([k, n, t]) => `<button class="opt" role="switch" aria-checked="${!!S.set[k]}" data-set="${k}"><span><b>${n}</b><small>${t}</small></span><i class="sw"></i></button>`).join('')}</div>
-  <div class="row"><button class="btn" data-act="testton">Ton prüfen</button><span class="dim">Kein Ton? Dann die Medienlautstärke am Gerät hochdrehen.</span></div>
+  <div class="row"><button class="btn" data-act="testton">Ton und Vibration prüfen</button><span class="dim">Kein Ton? Dann die Medienlautstärke am Gerät hochdrehen.</span></div>
   <h2 style="padding-top:34px">Plan</h2><div class="row" style="padding:12px 0"><button class="btn main" data-act="import">Neuen Plan einfügen</button><button class="btn" data-act="importalt">Alternative für Mittwoch einfügen</button></div>
   ${S.notes.length ? `<div class="note"><b>Hinweise zum Plan</b>${S.notes.map(n => `<p>${esc(n)}</p>`).join('')}</div>` : ''}
   ${S.archive.map((a, i) => `<div class="opt"><span><b>Früherer Plan</b><small>bis ${day0(a.date).getDate()}. ${MON[day0(a.date).getMonth()]} ${day0(a.date).getFullYear()}, ${Object.keys(a.ex).length} Übungen</small></span><button class="btn" data-arch="${i}">Zurückholen</button></div>`).join('')}
@@ -275,9 +277,23 @@ const HURT = 'Zug im Finger';
 const entry = (n, d = iso(new Date())) => S.vals[n]?.find(v => v.d === d && v.feel !== HURT);
 function comment(e, feel, note) {
   const o = entry(e.name); note = note.trim();
-  if (!feel && !note) { if (o) { S.vals[e.name] = S.vals[e.name].filter(v => v !== o); if (!S.vals[e.name].length) delete S.vals[e.name]; save(); } return; }
+  if (!feel && !note && !o?.r) { if (o) { S.vals[e.name] = S.vals[e.name].filter(v => v !== o); if (!S.vals[e.name].length) delete S.vals[e.name]; save(); } return; }
   if (o) Object.assign(o, { feel, note }); else { const a = S.vals[e.name] ||= []; a.push({ d: iso(new Date()), feel, note, a: amountText(e), hi: e.hi, u: e.unit }); if (a.length > 200) a.shift(); }
   save();
+}
+// Geschaffte Sätze eines Tages, z. B. r = [10, 8, 6]
+function record(e, r) {
+  if (!S.set.saetze || !r?.length || !r.some(x => x > 0)) return; const o = entry(e.name), v = { r: [...r], g: target(e), k: e.kind, a: amountText(e), hi: e.hi, u: e.unit };
+  if (o) Object.assign(o, v); else { const a = S.vals[e.name] ||= []; a.push({ d: iso(new Date()), feel: '', note: '', ...v }); if (a.length > 200) a.shift(); }
+  save();
+}
+const target = e => e.kind === 'int' ? e.n : e.hi;
+const setUnit = (k, u) => k === 'int' ? 'Hänge' : k === 'time' ? 'Sek.' : u;
+const sets = v => v.r ? `${v.r.join(', ')} ${setUnit(v.k, v.u)}` : '';
+// Zahl für den Verlauf. Steht im Kommentar eine andere Zahl und die Sätze sind unverändert, zählt der Kommentar
+function result(v) {
+  const q = Plan.readNote(v.note, v); if (!v.r || (q && v.r.every(x => x === v.g))) return q;
+  return { got: v.r.reduce((a, b) => a + b, 0), goal: v.g * v.r.length, unit: setUnit(v.k, v.u) + (v.r.length > 1 ? ' gesamt' : '') };
 }
 let H = { n: '', z: '0', on: false };
 const dm = k => { const d = day0(k); return `${d.getDate()}. ${MON[d.getMonth()].slice(0, 3)}${d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear()}`; };
@@ -286,16 +302,16 @@ function history() {
   const names = Object.keys(S.vals).filter(n => S.vals[n].length).sort((a, b) => a.localeCompare(b, 'de')), all = H.n && !names.includes(H.n) ? [H.n, ...names] : names;
   const opt = (v, t, c) => `<option value="${esc(v)}" ${v === c ? 'selected' : ''}>${esc(t)}</option>`, from = +H.z ? iso(plus(new Date(), -H.z)) : '';
   const out = (H.n ? [H.n] : names).map(n => histOne(n, from)).join('');
-  return `<div class="wrap"><div class="head"><h1>Verlauf</h1><button class="btn" data-tab="kalender">Zum Kalender</button></div>${names.length || H.n ? `<div class="hform"><label>Übung<select data-hist="n">${opt('', 'Alle mit Kommentar', H.n)}${all.map(n => opt(n, n, H.n)).join('')}</select></label><label>Zeitraum<select data-hist="z">${opt('0', 'Alles', H.z)}${opt('28', 'Letzte 4 Wochen', H.z)}${opt('91', 'Letzte 3 Monate', H.z)}</select></label>${H.on ? '' : '<button class="btn main big" data-act="auswerten">Verlauf zeigen</button>'}</div>${H.on ? out || '<p>In diesem Zeitraum gibt es keine Kommentare.</p>' : ''}` : '<p style="padding-top:18px">Noch keine Kommentare. Schreib nach einer Übung oder in der geöffneten Übung einen dazu, zum Beispiel „3 von 10 geschafft“.</p>'}</div>`;
+  return `<div class="wrap"><div class="head"><h1>Verlauf</h1><button class="btn" data-tab="kalender">Zum Kalender</button></div>${names.length || H.n ? `<div class="hform"><label>Übung<select data-hist="n">${opt('', 'Alle mit Einträgen', H.n)}${all.map(n => opt(n, n, H.n)).join('')}</select></label><label>Zeitraum<select data-hist="z">${opt('0', 'Alles', H.z)}${opt('28', 'Letzte 4 Wochen', H.z)}${opt('91', 'Letzte 3 Monate', H.z)}</select></label>${H.on ? '' : '<button class="btn main big" data-act="auswerten">Verlauf zeigen</button>'}</div>${H.on ? out || '<p>In diesem Zeitraum gibt es keine Einträge.</p>' : ''}` : '<p style="padding-top:18px">Noch keine Einträge. Schreib nach einer Übung oder in der geöffneten Übung einen dazu, zum Beispiel „3 von 10 geschafft“.</p>'}</div>`;
 }
 function histOne(n, from) {
-  const v = (S.vals[n] || []).map((x, i) => ({ ...x, i, q: Plan.readNote(x.note, x) })).filter(x => x.d >= from);
-  if (!v.length) return H.n ? `<p>Zu „${esc(n)}“ gibt es in diesem Zeitraum keine Kommentare.</p>` : '';
+  const v = (S.vals[n] || []).map((x, i) => ({ ...x, i, q: result(x) })).filter(x => x.d >= from);
+  if (!v.length) return H.n ? `<p>Zu „${esc(n)}“ gibt es in diesem Zeitraum keine Einträge.</p>` : '';
   const units = {}; for (const x of v) if (x.q) (units[x.q.unit] ||= []).push(x);
   const m = Object.values(units).sort((a, b) => b.length - a.length)[0] || [], cnt = ['leicht', 'passt', 'schwer'].map(f => [f, v.filter(x => x.feel === f).length]).filter(x => x[1]);
   const days = Object.entries(S.log).filter(([k, l]) => k >= from && l.done.some(x => x.n === n)).length;
   const facts = [`${v.length} ${v.length === 1 ? 'Eintrag' : 'Einträge'}`, days && `an ${days} ${days === 1 ? 'Tag' : 'Tagen'} abgehakt`, m.length > 1 && `zuerst ${got(m[0].q)}, zuletzt ${got(m.at(-1).q)}`, ...cnt.map(([f, c]) => `${c}-mal ${f}`)].filter(Boolean);
-  return `<section class="hist"><h2>${esc(n)}</h2><p class="dim">${esc(facts.join(' · '))}</p>${m.length > 1 ? curve(m) : ''}<ul>${v.toReversed().map(x => `<li><button data-entry="${x.i}" data-n="${esc(n)}" aria-label="Eintrag vom ${dm(x.d)} ändern"><time>${dm(x.d)}</time><b>${x.q ? esc(got(x.q)) : ''}</b><span>${esc([x.note, x.feel].filter(Boolean).join(' · '))}${x.a ? `<small>Geplant: ${esc(x.a)}</small>` : ''}</span></button></li>`).join('')}</ul></section>`;
+  return `<section class="hist"><h2>${esc(n)}</h2><p class="dim">${esc(facts.join(' · '))}</p>${m.length > 1 ? curve(m) : ''}<ul>${v.toReversed().map(x => `<li><button data-entry="${x.i}" data-n="${esc(n)}" aria-label="Eintrag vom ${dm(x.d)} ändern"><time>${dm(x.d)}</time><b>${x.q ? esc(got(x.q)) : ''}</b><span>${esc([x.r?.length > 1 && sets(x), x.note, x.feel].filter(Boolean).join(' · '))}${x.a ? `<small>Geplant: ${esc(x.a)}</small>` : ''}</span></button></li>`).join('')}</ul></section>`;
 }
 // Punkte = erreicht, kurze Striche = Ziel an dem Tag
 function curve(m) {
@@ -308,7 +324,7 @@ function editEntry(n, i) {
   const a = S.vals[n], x = a[i];
   dialog(`<form method="dialog"><h2>${esc(n)}, ${dm(x.d)}</h2><label>Kommentar<textarea id="k-txt" rows="3">${esc(x.note)}</textarea></label><div class="row"><button class="btn main">Speichern</button><button type="button" class="btn red" id="k-del">Eintrag löschen</button><button type="button" class="btn" data-close>Abbrechen</button></div></form>`, d => {
     const end = () => { if (!a.length) delete S.vals[n]; save(); d.close(); render(); };
-    d.querySelector('form').onsubmit = ev => { ev.preventDefault(); x.note = d.querySelector('#k-txt').value.trim(); if (!x.note && !x.feel) a.splice(i, 1); end(); };
+    d.querySelector('form').onsubmit = ev => { ev.preventDefault(); x.note = d.querySelector('#k-txt').value.trim(); if (!x.note && !x.feel && !x.r) a.splice(i, 1); end(); };
     d.querySelector('#k-del').onclick = () => { a.splice(i, 1); end(); };
   });
 }
@@ -347,15 +363,25 @@ function prune() { const u = new Set([...S.base, ...Object.values(S.weeks).flatM
 let ac, lock;
 const wake = () => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== 'running') ac.resume(); } catch { } };
 function beep(f = 880, d = .12, v = .5, at = 0) { if (!S.set.ton || !ac) return; const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at; o.frequency.value = f; o.type = 'triangle'; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + .01); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + d + .02); }
-const SND = { work: () => { beep(1175, .45, .7); }, rest: () => { beep(784, .18, .6); beep(523, .4, .6, .2); }, tick: () => beep(740, .1, .45), mark: () => { beep(988, .12); beep(1319, .2, .5, .13); }, fin: () => { beep(659, .16); beep(784, .16, .5, .16); beep(1047, .5, .6, .32); } };
+const buzz = p => { if (S.set.vibration) try { navigator.vibrate?.(p); } catch { } };
+const SND = { turn: () => { beep(784, .18, .6); beep(1047, .3, .6, .2); buzz([90, 70, 90, 70, 90]); }, work: () => { buzz(350); beep(1175, .45, .7); }, rest: () => { buzz([160, 90, 160]); beep(784, .18, .6); beep(523, .4, .6, .2); }, tick: () => beep(740, .1, .45), mark: () => { beep(988, .12); beep(1319, .2, .5, .13); }, fin: () => { buzz([200, 100, 200, 100, 500]); beep(659, .16); beep(784, .16, .5, .16); beep(1047, .5, .6, .32); } };
 function say(t) { if (!S.set.sprache || !window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; speechSynthesis.speak(u); }
-async function awake(on) { try { if (on) { if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); } else { await lock?.release(); lock = null; } } catch { } }
+// Display anlassen: Android nimmt die Sperre beim App-Wechsel oder im Energiesparmodus weg, darum fragt watch() im Training immer wieder nach
+let wantLock = false, asking = false, warned = false, seen = 0;
+async function awake(on) {
+  wantLock = on; if (!on) { const l = lock; lock = null; try { await l?.release(); } catch { } return; }
+  if (asking || document.hidden || (lock && !lock.released)) return; asking = true;
+  try { const l = await navigator.wakeLock.request('screen'); if (wantLock) { lock = l; warned = false; } else l.release(); }
+  catch { if (wantLock && !warned && !document.hidden) { warned = true; toast('Das Display könnte ausgehen. Schalte dafür den Energiesparmodus aus.'); } }
+  asking = false;
+}
+const watch = () => { if (Date.now() - seen > 2000) { seen = Date.now(); if (!document.hidden) awake(true); } };
 
 // ---------- Training ----------
 // R.mode: look (vormachen), run (läuft), between (Erholung vor der nächsten Übung), end
 let R = null, timer;
 const cur = () => R.list[R.i], isFin = e => Fig.F[e.fig]?.fin;
-const last = e => { const v = S.vals[e.name]?.at(-1); return S.set.werte && v ? `Letztes Mal: ${[v.note, v.feel].filter(Boolean).join(', ')}` : ''; };
+const last = e => { const v = S.vals[e.name]?.at(-1); return S.set.werte && v ? `Letztes Mal: ${[sets(v), v.note, v.feel].filter(Boolean).join(', ')}` : ''; };
 function startDay() {
   const w = wk(0), d = pick ?? wday(new Date()), dn = doneIn(w), l = items(w, d).filter(e => !dn.has(e.id));
   const gear = [...new Set(l.flatMap(e => (Fig.F[e.fig]?.g || '').split(/,\s*/)).filter(Boolean))];
@@ -368,37 +394,66 @@ function shorten(l, min) {
   for (const e of l) { const c = copy(e); if (c.kind === 'check') continue; c.sets = Math.min(2, c.sets); if (c.kind === 'time' && c.hi > left / 2) c.lo = c.hi = Math.max(60, Math.floor(left / 120) * 60); const t = estimate(c); if (t <= left) { out.push(c); left -= t; } }
   return out.length ? out : l;
 }
-function begin(l) { if (!l.length) return; wake(); R = { list: copy(l), i: 0, k: 0, mode: 'look', left: 0, held: false }; openPlayer(); }
-function resume() { wake(); R = copy(S.session); R.held = R.mode === 'between' || (R.mode === 'run' && !!R.ph[R.k].dur); openPlayer(); }
+function begin(l) { if (!l.length) return; wake(); R = { list: copy(l), i: 0, k: 0, mode: 'look', left: 0, held: false, res: [], sel: 0 }; openPlayer(); }
+function resume() {
+  wake(); R = copy(S.session); R.res ||= []; const at = R.endAt; R.endAt = 0;
+  if (at && resting()) { R.held = false; R.end = at; R.tick = 99; openPlayer(); return back(); }
+  R.held = R.mode === 'between' || (R.mode === 'run' && !!R.ph[R.k].dur); openPlayer();
+}
+const resting = () => R.mode === 'between' || (R.mode === 'run' && R.ph[R.k].p === 'rest');
+// Rückkehr aus einer anderen App oder der Sperre: Die Erholung ist weitergelaufen. War sie schon um, startet nichts ohne sie
+function back() {
+  if (!R || R.held || !R.end || !resting() || remaining() > 0) return;
+  if (R.mode === 'between') toLook(R.i); else if (!R.ph[R.k + 1].dur) enter(R.k + 1); else { R.end = 0; R.left = 5; R.held = true; keep(); draw(); }
+  toast('Die Erholung ist schon um.');
+}
 function openPlayer() { $('#toast').hidden = true; $('#player').hidden = false; document.body.style.overflow = 'hidden'; awake(true); clearInterval(timer); timer = setInterval(beat, 100); draw(); }
-function keep() { R.left = remaining(); S.session = R.mode === 'end' ? null : copy({ ...R, end: 0 }); save(); }
+function keep() { R.left = remaining(); S.session = R.mode === 'end' ? null : copy({ ...R, end: 0, endAt: R.end && resting() ? R.end : 0 }); save(); }
 function quit(store = true) { if (store) keep(); clearInterval(timer); R = null; awake(false); window.speechSynthesis?.cancel(); $('#player').hidden = true; $('#player').innerHTML = ''; document.body.style.overflow = ''; render(); }
-const remaining = () => R.held ? R.left : R.end ? (R.end - performance.now()) / 1000 : R.left || 0;
-function clockTo(s) { R.left = s; R.total = Math.max(s, R.total || 0); R.end = R.held ? 0 : performance.now() + s * 1000; R.tick = 99; }
+const remaining = () => R.held ? R.left : R.end ? (R.end - Date.now()) / 1000 : R.left || 0;
+function clockTo(s) { R.left = s; R.total = Math.max(s, R.total || 0); R.end = R.held ? 0 : Date.now() + s * 1000; R.tick = 99; }
+// Ergebnis je Satz: erst einmal das Ziel. Wer überspringt, bekommt nur, was bis dahin geschafft war
+function credit(q, cut) {
+  const e = cur(), i = q.set - 1, t = target(e); R.sel = i;
+  if (e.kind === 'int') { R.res[i] ??= t; if (cut !== undefined) R.res[i]--; }
+  else R.res[i] = Math.min(R.res[i] ?? t, cut === undefined ? t : e.kind === 'time' ? Math.max(0, Math.floor(cut)) : 0);
+}
+const counts = e => S.set.saetze && e.kind !== 'check' && !(e.kind === 'time' && e.sets === 1 && e.hi >= 120);
+function steps(e, r) {
+  return !counts(e) || !r?.length ? '' : `<div class="res"><span>Geschafft${e.side && e.kind !== 'int' ? ' je Seite' : ''} <small>${esc(setUnit(e.kind, e.unit))}</small></span><button class="btn" data-p="less" aria-label="Weniger">−</button><div>${r.map((v, i) => `<button data-chip="${i}" aria-pressed="${i === R.sel}" aria-label="Satz ${i + 1}: ${v}">${v}</button>`).join('')}</div><button class="btn" data-p="more" aria-label="Mehr">+</button></div>`;
+}
+function adjust(n) {
+  const after = R.mode === 'between' || R.mode === 'end', e = after ? R.prev : cur(), r = after ? R.done : R.res, st = e.kind !== 'time' || e.hi < 15 ? 1 : e.hi >= 300 ? 60 : 5;
+  r[R.sel] = Math.max(0, Math.min(e.kind === 'int' ? e.n : 9999, r[R.sel] + n * st)); if (after) record(e, r); if (R.mode !== 'end') keep(); draw();
+}
 function enter(k) {
+  const was = R.ph?.[R.k], cut = R.cut; delete R.cut; if (was && k === R.k + 1 && ['work', 'reps'].includes(was.p)) credit(was, cut);
   const e = cur(); R.ph ||= phases(e); R.k = k; R.held = false; R.lo = false;
   if (k >= R.ph.length) return finish();
-  const p = R.ph[k]; R.mode = 'run'; R.total = 0; R.end = 0; R.left = 0;
+  const p = R.ph[k]; R.mode = 'run'; if (['work', 'reps'].includes(p.p) && !(p.rep > 1) && p.side !== 2) R.res.length = Math.min(R.res.length, p.set - 1); R.total = 0; R.end = 0; R.left = 0;
   if (p.dur) clockTo(p.dur);
   if (p.p === 'work' || p.p === 'reps') { SND.work(); if (!(p.rep > 1)) say(p.side === 2 ? 'Los' : `Satz ${p.set}. Los`); }
   if (p.p === 'rest' || p.p === 'off') { SND.rest(); if (p.p === 'rest') say('Erholung'); }
-  if (p.p === 'switch') { SND.rest(); say('Seite wechseln'); }
+  if (p.p === 'switch') { SND.turn(); say('Seite wechseln'); }
   if (p.p === 'ready') say(`${e.name}. Bereit machen`);
   if (isFin(e) && !S.fingerStart) S.fingerStart = iso(new Date());
-  keep(); if (!R.held && p.dur) R.end = performance.now() + p.dur * 1000; draw();
+  keep(); if (!R.held && p.dur) R.end = Date.now() + p.dur * 1000; draw();
 }
 function log(e, add = true, date = iso(new Date())) {
   const l = S.log[date] ||= { done: [] }; l.done = l.done.filter(x => x.id !== e.id); if (add) l.done.push({ id: e.id, n: e.name, fig: e.fig, a: amountText(e) }); if (!l.done.length) delete S.log[date];
 }
 function finish() {
-  const e = cur(); log(e); R.prev = e; const was = entry(e.name); R.feel = was?.feel || ''; R.note = was?.note || ''; R.ph = null; R.k = 0; R.i++; R.total = 0;
+  const e = cur(); log(e); R.prev = e; R.done = counts(e) ? R.res : []; R.res = []; R.sel = R.done.length - 1; record(e, R.done); const was = entry(e.name); R.feel = was?.feel || ''; R.note = was?.note || ''; R.ph = null; R.k = 0; R.i++; R.total = 0;
   if (R.i >= R.list.length) { R.mode = 'end'; R.end = 0; SND.fin(); say('Geschafft'); S.session = null; save(); return draw(); }
   SND.rest(); R.mode = 'between'; clockTo(e.kind === 'check' ? 30 : Math.min(90, Math.max(30, e.rest))); say(`Erholung. Als Nächstes ${cur().name}`); const end = R.end; keep(); R.end = end; draw();
 }
-function toLook(i) { R.i = i; R.ph = null; R.k = 0; R.mode = 'look'; R.held = false; R.end = 0; R.left = 0; keep(); draw(); }
+function toLook(i) { R.i = i; R.res = []; R.ph = null; R.k = 0; R.mode = 'look'; R.held = false; R.end = 0; R.left = 0; keep(); draw(); }
 function beat() {
+  if (R) watch();
   if (!R || R.held || !R.end) return;
   const s = remaining(), c = Math.ceil(s), p = R.mode === 'run' ? R.ph[R.k] : null;
+  if (s <= 0 && document.hidden) { if (!R.rang) { R.rang = true; SND.work(); } return; }
+  R.rang = false;
   if (s <= 0) return p ? enter(R.k + 1) : (SND.mark(), toLook(R.i));
   if (c !== R.tick) {
     if (c <= 3 && c < R.tick && !(p && p.p === 'off') && !(p && p.p === 'work' && p.dur <= 7)) SND.tick();
@@ -410,16 +465,16 @@ function beat() {
 }
 function hold(on = !R.held) {
   if (R.mode === 'look' || R.mode === 'end') return;
-  if (on) { R.left = remaining(); R.held = true; R.end = 0; window.speechSynthesis?.cancel(); } else { wake(); awake(true); R.held = false; const p = R.mode === 'run' ? R.ph[R.k] : null; if (!p || p.dur) R.end = performance.now() + R.left * 1000; }
-  keep(); if (!R.held && R.left > 0) R.end = performance.now() + R.left * 1000; draw();
+  if (on) { R.left = remaining(); R.held = true; R.end = 0; window.speechSynthesis?.cancel(); } else { wake(); awake(true); R.held = false; const p = R.mode === 'run' ? R.ph[R.k] : null; if (!p || p.dur) R.end = Date.now() + R.left * 1000; }
+  keep(); if (!R.held && R.left > 0) R.end = Date.now() + R.left * 1000; draw();
 }
 const saveFeel = () => { if (R?.prev) comment(R.prev, R.feel, R.note); };
 function raise(e) {
   if (!S.set.steigerung || !S.ex[e.id] || !['time', 'reps'].includes(e.kind)) return null;
-  const v = (S.vals[e.name] || []).slice(-2); if (v.length < 2 || v.some(x => x.feel !== 'leicht')) return null;
+  const v = (S.vals[e.name] || []).filter(x => x.feel).slice(-2); if (v.length < 2 || v.some(x => x.feel !== 'leicht')) return null;
   if (e.every) return null; const st = e.kind === 'reps' ? 1 : e.hi >= 300 ? 60 : isFin(e) ? 1 : 5; return { lo: e.lo + st, hi: e.hi + st, t: e.kind === 'reps' ? '1 Wiederholung' : span(st) };
 }
-const feel = () => !S.set.werte || !R.prev ? '' : `<div><p style="margin-bottom:8px;font-weight:650">Wie war ${esc(R.prev.name)}?</p><div class="feel">${['leicht', 'passt', 'schwer'].map(f => `<button class="btn" data-feel="${f}" aria-pressed="${R.feel === f}">${f}</button>`).join('')}<input id="note" value="${esc(R.note)}" placeholder="Kommentar, z. B. 3 von 10 geschafft" aria-label="Kommentar" autocomplete="off"></div></div>`;
+const feel = () => !R.prev ? '' : steps(R.prev, R.done) + (!S.set.werte ? '' : `<div><p style="margin-bottom:8px;font-weight:650">Wie war ${esc(R.prev.name)}?</p><div class="feel">${['leicht', 'passt', 'schwer'].map(f => `<button class="btn" data-feel="${f}" aria-pressed="${R.feel === f}">${f}</button>`).join('')}<input id="note" value="${esc(R.note)}" placeholder="Kommentar, z. B. 3 von 10 geschafft" aria-label="Kommentar" autocomplete="off"></div></div>`);
 
 let shown = '';
 function draw() {
@@ -439,7 +494,7 @@ function draw() {
     const s = remaining(), t = p?.p === 'reps' ? (e.lo === e.hi ? String(e.hi) : `${e.lo}–${e.hi}`) : mmss(s);
     const R2 = m === 'between' ? `noch ${n - R.i} ${n - R.i === 1 ? 'Übung' : 'Übungen'}` : e.sets < 2 ? '' : `${p.p === 'rest' ? 'gleich ' : ''}${e.kind === 'int' ? 'Runde' : 'Satz'} ${p.p === 'rest' ? p.set + 1 : p.set} von ${e.sets}`;
     const sm = p?.p === 'reps' ? `${esc(e.unit)}${e.side ? ' je Seite' : ''}` : p?.rep ? `Hang ${p.p === 'off' ? p.rep + 1 : p.rep} von ${e.n}` : p?.side ? `Seite ${p.side} von 2` : p?.em ? `${e.lo === e.hi ? e.hi : `${e.lo}–${e.hi}`} ${esc(e.unit)}, dann ausruhen` : p?.lo ? `Ziel ab ${p.lo}` : '';
-    side = `<div class="lbl"><b>${R.held ? 'Angehalten' : L}</b><span>${R2}</span></div><div class="clock ${t.length > 2 ? 'long' : ''}" id="clock" role="timer"><span id="num">${t}</span>${sm ? `<small id="hint">${sm}</small>` : ''}</div>${p?.p === 'reps' ? '' : `<div class="prog"><i id="bar" style="transform:scaleX(${Math.min(1, s / (R.total || 1))})"></i></div>`}${m === 'between' ? feel() : ''}
+    side = `<div class="lbl"><b>${R.held ? 'Angehalten' : L}</b><span>${R2}</span></div><div class="clock ${t.length > 2 ? 'long' : ''}" id="clock" role="timer"><span id="num">${t}</span>${sm ? `<small id="hint">${sm}</small>` : ''}</div>${p?.p === 'reps' ? '' : `<div class="prog"><i id="bar" style="transform:scaleX(${Math.min(1, s / (R.total || 1))})"></i></div>`}${m === 'between' ? feel() : p.p === 'rest' ? steps(e, R.res) : ''}
     ${p?.p === 'reps' ? '<button class="pause" data-p="set">Satz fertig</button>' : `<button class="pause" data-p="hold">${R.held ? 'Weiter' : 'Pause'}</button>`}
     <div class="ctl"><button class="btn" data-p="back">Zurück</button>${m === 'between' || p.p === 'rest' ? '<button class="btn" data-p="plus">+15 Sek.</button>' : ''}<button class="btn" data-p="skip">${m === 'between' || p.p === 'rest' ? 'Weiter' : 'Überspringen'}</button>${hurt}</div>`;
   }
@@ -451,15 +506,17 @@ function draw() {
 }
 const ACT = {
   go: () => { wake(); awake(true); enter(0); }, set: () => enter(R.k + 1), ok: () => enter(R.k + 1), hold: () => hold(),
-  skip: () => R.mode === 'between' ? toLook(R.i) : enter(R.k + 1), plus: () => { const s = remaining() + 15; R.total = Math.max(R.total, s); if (R.held) R.left = s; else R.end += 15000; R.tick = 99; draw(); },
+  less: () => adjust(-1), more: () => adjust(1),
+  skip: () => { if (R.mode === 'between') return toLook(R.i); const p = R.ph[R.k]; if (['work', 'reps'].includes(p.p)) R.cut = p.dur ? p.dur - remaining() : 0; enter(R.k + 1); }, plus: () => { const s = remaining() + 15; R.total = Math.max(R.total, s); if (R.held) R.left = s; else R.end += 15000; R.tick = 99; draw(); },
   back: () => { if (R.mode === 'between') return toLook(R.i - 1); let k = R.k - 1; while (k >= 0 && !['work', 'reps'].includes(R.ph[k].p)) k--; k < 0 ? toLook(R.i) : enter(k); },
   prevx: () => toLook(R.i - 1), nextx: () => R.i + 1 < R.list.length ? toLook(R.i + 1) : (S.session = null, save(), quit(false)),
   close: () => { if (R.mode === 'end') { saveFeel(); return quit(false); } if (R.mode !== 'look' && !R.held) hold(true); quit(); toast('Unterbrochen. „Weitermachen“ setzt genau hier fort.'); },
   quit: () => { saveFeel(); quit(false); },
   hurt: () => { const j = R.list.findIndex((x, i) => i > R.i && !isFin(x)); const e = cur(); (S.vals[e.name] ||= []).push({ d: iso(new Date()), feel: HURT, note: 'abgebrochen' }); save(); if (j < 0) { S.session = null; save(); quit(false); } else toLook(j); toast('Fingerboard beendet. Beim nächsten Mal nur weiter, wenn die Finger schmerzfrei sind.'); },
-  raise: () => { const e = cur(), u = raise(e); for (const x of [e, S.ex[e.id]]) { x.lo = u.lo; x.hi = u.hi; x.raw = amountText(x).replace(' je Seite', '/Seite'); } S.vals[e.name].at(-1).feel = 'gesteigert'; save(); draw(); },
+  raise: () => { const e = cur(), u = raise(e); for (const x of [e, S.ex[e.id]]) { x.lo = u.lo; x.hi = u.hi; x.raw = amountText(x).replace(' je Seite', '/Seite'); } S.vals[e.name].findLast(x => x.feel).feel = 'gesteigert'; save(); draw(); },
 };
-document.addEventListener('visibilitychange', () => { if (!R) return; if (document.hidden) { if (R.end) hold(true); } else awake(true); });
+document.addEventListener('visibilitychange', () => { if (!R) return; if (document.hidden) { if (R.end && !resting()) hold(true); else keep(); } else { seen = 0; watch(); back(); } });
+addEventListener('focus', () => { if (R) { seen = 0; watch(); } });
 
 // ---------- Ziehen ----------
 let D = null, ate = 0;
@@ -494,7 +551,7 @@ const DO = {
   ab: () => { S.abFlip = S.abFlip ? 0 : 1; save(); render(); }, reset: () => { remember(); delete S.weeks[wk()].d; prune(); save(); render(); toast('Diese Woche folgt wieder dem Grundplan.', true); },
   import: () => { imp = null; impOnly = undefined; go('plan'); }, importalt: () => { imp = null; impOnly = ALT; go('plan'); }, impx: () => { impText = ''; go('heute'); }, impback: () => { imp = null; render(); },
   parse: () => { impText = $('#paste').value; const r = Plan.parsePlan(impText, impOnly); if (!r.rows.length) return toast('Darin ist keine Tabelle mit Übungen zu erkennen.'); imp = r; go('plan'); },
-  impall: () => impApply(true), impdays: () => impApply(false), testton: () => { wake(); const t = S.set.ton; S.set.ton = true; SND.fin(); S.set.ton = t; },
+  impall: () => impApply(true), impdays: () => impApply(false), testton: () => { wake(); const t = S.set.ton, v = S.set.vibration; S.set.ton = S.set.vibration = true; SND.fin(); S.set.ton = t; S.set.vibration = v; },
   neu: lookNew, install: async () => { const i = installer; installer = null; await i.prompt(); render(); },
   evneu: () => evEdit(), evdone: () => { const k = iso(new Date()), e = evOn(k).e; (S.log[k] ||= { done: [] }).done.push({ id: 'event:' + e.id, n: e.n, fig: 'event', a: '' }); save(); render(); toast('Stark. Jetzt ausruhen.'); if (e.kind === 'mammut') hearts(); },
   krank: () => { sickSet(iso(new Date()), true); toast('Krank gemeldet. Gute Besserung!'); }, fit: () => { sickSet(iso(new Date()), false); toast('Schön, dass du wieder da bist.'); },
@@ -506,6 +563,7 @@ document.addEventListener('click', ev => {
   if (Date.now() - ate < 350) { ev.preventDefault(); return; }
   const b = ev.target.closest('button'); if (!b || b.closest('dialog')) return; const d = b.dataset, w = b.closest('[data-w]')?.dataset.w || (tab === 'heute' ? wk(0) : wk());
   if (d.p) return ACT[d.p]?.();
+  if (d.chip) { R.sel = +d.chip; return draw(); }
   if (d.feel) { R.feel = R.feel === d.feel ? '' : d.feel; R.note = $('#note').value; saveFeel(); b.parentElement.querySelectorAll('[data-feel]').forEach(x => x.setAttribute('aria-pressed', x.dataset.feel === R.feel)); return; }
   if (d.act) return DO[d.act]?.();
   if (d.tab) { if (d.tab === 'heute') pick = null; off = 0; return go(d.tab); }
