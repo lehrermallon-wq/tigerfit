@@ -104,3 +104,7 @@ dialog{padding:20px;width:calc(100vw - 20px);max-width:none}.show{height:190px}
 .cal .ev small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.key .ek{width:44px;background:linear-gradient(90deg,var(--soft),#c8102e,var(--soft))}.evdot{width:18px;height:18px;border-radius:50%;background:#c8102e;flex:none}
 .wdays .evd i{background:#f0596b}.evb{background:#c8102e}.col.frei .card{opacity:.5}
 @media(max-width:760px){.cal{gap:4px}.cal .ev{border-radius:6px}.key .ek{margin-left:0!important}}
+.hearts{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:70}.hearts span{position:absolute;bottom:-70px;opacity:0;animation:steig 7s ease-in-out both}.hearts svg{display:block;width:100%;filter:drop-shadow(0 0 2px #ffffffb0)}
+@keyframes steig{0%{transform:translate(0,0) rotate(0);opacity:0}12%{opacity:.95}50%{transform:translate(var(--sway),-52vh) rotate(var(--turn))}80%{opacity:.8}100%{transform:translate(0,-108vh) rotate(0);opacity:0}}
+@media(prefers-reduced-motion:reduce){.hearts span{bottom:auto;top:20%;animation-name:sanft}}@keyframes sanft{50%{opacity:.8}}
+.evk{display:flex}.evk button{flex:1}

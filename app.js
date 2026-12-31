@@ -95,7 +95,7 @@ function render() {
   $('#main').innerHTML = !has && !['menue', 'plan', 'verlauf'].includes(tab) ? hello() : ({ heute: today, woche: weekView, kalender: calendar, menue: menu, plan: importer, verlauf: history })[tab]();
   animate($('#main'));
 }
-const go = t => { tab = t; render(); scrollTo(0, 0); };
+const go = t => { tab = t; render(); scrollTo(0, 0); if (t === 'heute' && mammutToday()) hearts(); };
 const hello = () => `<div class="hero"><div class="wrap"><div class="txt"><h1>Dein Plan fehlt noch</h1><p>Kopiere deinen Trainingsplan als Tabelle und füge ihn hier ein. Tigerfit macht daraus Übungen mit Figur, Uhr und Erholung.</p><button class="btn main big" data-act="import">Plan einfügen</button><button class="btn" data-act="restore">Sicherung zurückholen</button></div><div class="fig"><svg data-fig="klimmzug"></svg></div></div></div>`;
 
 const abChip = (w, l) => l.some(id => S.ex[id]?.ab) ? `<button class="btn" data-act="ab">Woche ${abOf(w)} · wechseln</button>` : '';
@@ -150,12 +150,23 @@ function evList() {
   const t = iso(new Date()), l = S.events.toSorted((a, b) => a.d < b.d ? -1 : 1).filter(e => iso(plus(day0(e.d), e.len - 1 + e.post)) >= t || day0(e.d).getMonth() === new Date(new Date().getFullYear(), new Date().getMonth() + calM, 1).getMonth());
   return `<h2 style="padding-top:18px">Events</h2>${l.map(e => `<button class="opt" data-ev="${e.id}"><i class="evdot"></i><span><b>${esc(e.n)}</b><small>${evDate(e)}, sportfrei ${e.pre} ${e.pre === 1 ? 'Tag' : 'Tage'} davor und ${e.post} danach</small></span></button>`).join('')}<div class="row" style="padding:12px 0"><button class="btn" data-act="evneu">Event eintragen</button></div>`;
 }
+// Mammutmarsch: Tigerherzen und schwarze Herzen steigen langsam auf
+const HEART = 'M50 88C20 64 8 48 8 31C8 17 18 9 29 9C39 9 46 15 50 23C54 15 61 9 71 9C82 9 92 17 92 31C92 48 80 64 50 88Z';
+const heart = t => `<svg viewBox="0 0 100 96" aria-hidden="true"><path d="${HEART}" fill="${t ? '#ff7a14' : '#17101a'}"/>${t ? '<path d="M50 23L44 44L50 40L56 44ZM11 24L34 34L10 38ZM89 24L66 34L90 38ZM16 50L40 53L25 62ZM84 50L60 53L75 62ZM34 74L50 64L66 74L50 71Z" fill="#17101a"/>' : '<path d="M22 27Q25 18 33 18" stroke="#ffffff70" stroke-width="5" fill="none" stroke-linecap="round"/>'}</svg>`;
+function hearts() {
+  document.querySelector('.hearts')?.remove(); const h = document.createElement('div'), r = (a, b) => a + Math.random() * (b - a); h.className = 'hearts';
+  h.innerHTML = Array.from({ length: 18 }, (_, i) => `<span style="left:${(i * 37 % 90 + r(1, 8)).toFixed(1)}%;width:${r(26, 58).toFixed(0)}px;--sway:${r(-46, 46).toFixed(0)}px;--turn:${r(-16, 16).toFixed(0)}deg;animation-delay:${(i * .32).toFixed(2)}s;animation-duration:${r(6, 9).toFixed(1)}s">${heart(i % 2 === 0)}</span>`).join('');
+  ($('#dlg').open ? $('#dlg') : document.body).append(h); setTimeout(() => h.remove(), 15000);
+}
+const mammutToday = () => { const v = evOn(iso(new Date())); return v?.phase === 'event' && v.e.kind === 'mammut' && !S.ill; };
 function evEdit(id, day) {
-  const old = S.events.find(e => e.id === id), l = S.events.at(-1), e = old || { n: '', d: day || iso(new Date()), len: 1, pre: l?.pre ?? 3, post: l?.post ?? 3 };
+  const old = S.events.find(e => e.id === id), l = S.events.at(-1), e = old || { n: '', kind: 'mammut', x: '', d: day || iso(new Date()), len: 1, pre: l?.pre ?? 3, post: l?.post ?? 3 };
   const num = (i, t, v, min, max) => `<label>${t}<input id="${i}" type="number" inputmode="numeric" min="${min}" max="${max}" required value="${v}"></label>`;
-  dialog(`<form method="dialog"><div class="row"><h2 class="grow">${old ? 'Event ändern' : 'Event eintragen'}</h2><button type="button" class="x" data-close aria-label="Schließen">×</button></div><label>Name<input id="v-n" required maxlength="60" value="${esc(e.n)}" placeholder="z. B. Boulder-Cup"></label><div class="two"><label>Datum<input id="v-d" type="date" required value="${e.d}"></label>${num('v-len', 'Dauer in Tagen', e.len, 1, 14)}${num('v-pre', 'Sportfrei davor (Tage)', e.pre, 0, 28)}${num('v-post', 'Sportfrei danach (Tage)', e.post, 0, 28)}</div><p class="dim">An sportfreien Tagen pausieren Soll und Serie.</p><button class="btn main big">Speichern</button>${old ? '<button type="button" class="btn red" id="v-del">Event löschen</button>' : ''}</form>`, d => {
-    const g = i => d.querySelector(i).value.trim();
-    d.querySelector('form').onsubmit = ev => { ev.preventDefault(); if (!g('#v-n')) return; const n = { id: old?.id || Plan.uid(), n: g('#v-n'), d: g('#v-d'), len: +g('#v-len'), pre: +g('#v-pre'), post: +g('#v-post') }; if (old) S.events[S.events.indexOf(old)] = n; else S.events.push(n); save(); d.close(); render(); toast('Event gespeichert.'); };
+  dialog(`<form method="dialog"><div class="row"><h2 class="grow">${old ? 'Event ändern' : 'Event eintragen'}</h2><button type="button" class="x" data-close aria-label="Schließen">×</button></div><div class="seg evk" role="group" aria-label="Art"><button type="button" data-k="mammut">Mammutmarsch</button><button type="button" data-k="">Sonstiges</button></div><label id="v-nl">Name<input id="v-n" maxlength="60" value="${esc(e.kind === 'mammut' ? '' : e.n)}" placeholder="z. B. Boulder-Cup"></label><label id="v-xl">Ort oder Strecke, wenn du magst<input id="v-x" maxlength="40" value="${esc(e.x || '')}" placeholder="z. B. 55 km"></label><div class="two"><label>Datum<input id="v-d" type="date" required value="${e.d}"></label>${num('v-len', 'Dauer in Tagen', e.len, 1, 14)}${num('v-pre', 'Ruhetage davor', e.pre, 0, 28)}${num('v-post', 'Ruhetage danach', e.post, 0, 28)}</div><p class="dim">Ruhetage sind sportfrei. Dann pausieren Soll und Serie.</p><button class="btn main big">Speichern</button>${old ? '<button type="button" class="btn red" id="v-del">Event löschen</button>' : ''}</form>`, d => {
+    const g = i => d.querySelector(i).value.trim(); let k = e.kind || '';
+    const show = () => { d.querySelectorAll('[data-k]').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === k)); d.querySelector('#v-nl').hidden = !!k; d.querySelector('#v-n').required = !k; d.querySelector('#v-xl').hidden = !k; };
+    show(); if (old && k) hearts(); d.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { k = b.dataset.k; show(); if (k) hearts(); else d.querySelector('.hearts')?.remove(); });
+    d.querySelector('form').onsubmit = ev => { ev.preventDefault(); if (!k && !g('#v-n')) return; const n = { id: old?.id || Plan.uid(), kind: k, x: k ? g('#v-x') : '', n: k ? ('Mammutmarsch ' + g('#v-x')).trim() : g('#v-n'), d: g('#v-d'), len: +g('#v-len'), pre: +g('#v-pre'), post: +g('#v-post') }; if (old) S.events[S.events.indexOf(old)] = n; else S.events.push(n); save(); d.close(); render(); toast('Event gespeichert.'); if (k) hearts(); };
     if (old) d.querySelector('#v-del').onclick = () => { S.events = S.events.filter(q => q !== old); save(); d.close(); render(); toast('Event gelöscht.'); };
   });
 }
@@ -485,7 +496,7 @@ const DO = {
   parse: () => { impText = $('#paste').value; const r = Plan.parsePlan(impText, impOnly); if (!r.rows.length) return toast('Darin ist keine Tabelle mit Übungen zu erkennen.'); imp = r; go('plan'); },
   impall: () => impApply(true), impdays: () => impApply(false), testton: () => { wake(); const t = S.set.ton; S.set.ton = true; SND.fin(); S.set.ton = t; },
   neu: lookNew, install: async () => { const i = installer; installer = null; await i.prompt(); render(); },
-  evneu: () => evEdit(), evdone: () => { const k = iso(new Date()), e = evOn(k).e; (S.log[k] ||= { done: [] }).done.push({ id: 'event:' + e.id, n: e.n, fig: 'event', a: '' }); save(); render(); toast('Stark. Jetzt ausruhen.'); },
+  evneu: () => evEdit(), evdone: () => { const k = iso(new Date()), e = evOn(k).e; (S.log[k] ||= { done: [] }).done.push({ id: 'event:' + e.id, n: e.n, fig: 'event', a: '' }); save(); render(); toast('Stark. Jetzt ausruhen.'); if (e.kind === 'mammut') hearts(); },
   krank: () => { sickSet(iso(new Date()), true); toast('Krank gemeldet. Gute Besserung!'); }, fit: () => { sickSet(iso(new Date()), false); toast('Schön, dass du wieder da bist.'); },
   widcal: () => { calM = 0; go('kalender'); }, widtri: triEdit, widadd: addTraining, widsay: () => { $('.wid').outerHTML = widget(true); },
   backup, restore, verlauf: () => { H = { n: '', z: '0', on: false }; go('verlauf'); }, auswerten: () => { H.on = true; render(); },
@@ -594,7 +605,7 @@ try {
       else if (S.seed !== mark(t)) fresh = t;
     }
   } catch { }
-  render(); navigator.storage?.persist?.().catch(() => { });
+  render(); if (mammutToday()) hearts(); navigator.storage?.persist?.().catch(() => { });
 })();
 let dayNow = iso(new Date()); setInterval(() => { const n = iso(new Date()); if (n !== dayNow) { dayNow = n; if (!R && !$('#dlg').open && tab !== 'plan') render(); } }, 30000);
 }
