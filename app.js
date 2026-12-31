@@ -562,7 +562,7 @@ async function lookNew() {
   if (x.v <= ver) return toast('Du hast schon die neueste Fassung.');
   dialog(`<div class="stack"><h2>Neue Fassung ${x.v}</h2><ul style="margin:0;padding-left:22px">${x.neu.map(t => `<li>${esc(t)}</li>`).join('')}</ul><p class="dim">Dein Plan, deine Kommentare und dein Fortschritt bleiben erhalten.</p><p id="n-msg" role="alert"></p><button class="btn main big" id="n-go">Aktualisieren</button><button class="btn" data-close>Später</button></div>`, d => {
     d.querySelector('#n-go').onclick = ev => {
-      const b = ev.target, m = new MessageChannel(), fail = () => { b.disabled = false; b.textContent = 'Nochmal versuchen'; d.querySelector('#n-msg').textContent = 'Das hat nicht geklappt. Die bisherige Fassung bleibt.'; };
+      const b = ev.target, m = new MessageChannel(), fail = () => { b.disabled = false; b.textContent = 'Nochmal versuchen'; d.querySelector('#n-msg').textContent = 'Das hat noch nicht geklappt, die bisherige Fassung bleibt. Direkt nach einer Änderung dauert es manchmal zehn Minuten.'; };
       b.disabled = true; b.textContent = 'Lädt …'; m.port1.onmessage = q => q.data === 'ok' ? location.reload() : fail();
       const sw = navigator.serviceWorker.controller; if (!sw) return fail(); sw.postMessage('aktualisieren', [m.port2]);
     };
